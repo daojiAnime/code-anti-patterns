@@ -1,6 +1,6 @@
 {
   "name": "code-anti-patterns",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Progressive L1/L2/L3 Agent Skill for auditing AI coding slop, Vibe Coding failure modes, language anti-patterns, test bloat, dead weight, security blindspots, and mechanical ratchets.",
   "license": "MIT",
   "author": "daojiAnime",

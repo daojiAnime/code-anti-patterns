@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -15,6 +16,21 @@ sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 import build_references
 import package_release
 import scan_blindspots
+
+FORBIDDEN_FINGERPRINT_DIGESTS = frozenset(
+    {
+        "e6684f6c66b56af3aee16ee130769ce8e3faa4e8aa23c55e3693e8bfd31d0ec2",
+        "9a965077a6abb73580a00b608910b112406a91932c47e60773d252c501007d54",
+        "2ffa68f91b178483e35767b79534e80df8bfd14bff4c8116525c28c15c4573e8",
+        "38f902e9f487e5fec2e4b99d20a5fa593116bd8bcc28f07fdee664e159b125d3",
+        "92fde0283b8077bf1b121a6d868ba5b1ce579e8453927897629d7fa785a28100",
+        "6f2785b9f644d562847fc5672d5872ad5481efb0e70f134125032acad50401d2",
+        "a85cb16b801c74653757f7fa49e66b83c72a1179e6c09c7f52fedb6445606552",
+        "68f24e9abe07a4469f2dfb545fc62eab5814814e9a4d2a8004f4cfef561e89bc",
+        "03ce3e3643431ecb11705f158ccfe0335adab7e7dcfc8d459d3030bdcdf7325f",
+    }
+)
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 
 class SkillMetadataAndReferencesTests(unittest.TestCase):
@@ -34,17 +50,29 @@ class SkillMetadataAndReferencesTests(unittest.TestCase):
     def test_all_reference_packs_pass_sha256_check(self) -> None:
         self.assertEqual(build_references.check(), 0)
 
+    def test_no_repo_specific_fingerprints_in_public_surface(self) -> None:
+        candidates: list[Path] = [
+            SKILL_ROOT / "SKILL.md",
+            SKILL_ROOT / "README.md",
+            SKILL_ROOT / "README.zh-CN.md",
+            *sorted((SKILL_ROOT / "references" / "blindspots").glob("*.md")),
+            *sorted((SKILL_ROOT / "scripts").glob("*.py")),
+        ]
+        for path in candidates:
+            content = path.read_text(encoding="utf-8")
+            for token in set(TOKEN_RE.findall(content)):
+                digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                self.assertNotIn(digest, FORBIDDEN_FINGERPRINT_DIGESTS, f"Unexpected fingerprint token in {path}")
+
 
 class ScanBlindspotsTests(unittest.TestCase):
     def test_detects_python_rust_ts_and_test_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             prod_py = root / "app" / "service.py"
             prod_py.parent.mkdir(parents=True)
             prod_py.write_text(
-                "import sys\n"
                 "def run(obj: object) -> None:  # type: ignore\n"
-                "    _ = getattr(sys, 'frozen', False)\n"
                 "    _ = getattr(obj, 'missing', None)\n"
                 "    try:\n"
                 "        _ = obj.value\n"
@@ -54,7 +82,7 @@ class ScanBlindspotsTests(unittest.TestCase):
             )
             test_py = root / "tests" / "test_service.py"
             test_py.parent.mkdir(parents=True)
-            mock_lines = ["    _ = MagicMock()" for _ in range(25)]
+            mock_lines = ["    _ = MagicMock()" for _ in range(30)]
             test_py.write_text(
                 "\n".join(["import time", "def test_slow() -> None:", "    time.sleep(0.5)", *mock_lines]) + "\n",
                 encoding="utf-8",
@@ -68,11 +96,16 @@ class ScanBlindspotsTests(unittest.TestCase):
             )
             ts_src = root / "src" / "index.ts"
             ts_src.write_text("export const v = (x as any).id;\n", encoding="utf-8")
-            ignored = root / "recovered" / "dump.py"
-            ignored.parent.mkdir(parents=True)
-            ignored.write_text("try:\n    pass\nexcept Exception:\n    pass\n", encoding="utf-8")
 
-            files = scan_blindspots._collect_files([root], root, ())
+            vendored = root / "vendor" / "bundled.py"
+            vendored.parent.mkdir(parents=True)
+            vendored.write_text("try:\n    pass\nexcept Exception:\n    pass\n", encoding="utf-8")
+
+            generated = root / "generated" / "schema.py"
+            generated.parent.mkdir(parents=True)
+            generated.write_text("try:\n    pass\nexcept Exception:\n    pass\n", encoding="utf-8")
+
+            files = scan_blindspots._collect_files([root], root, ("generated/*",))
             findings = scan_blindspots.scan_files(files, root)
             rules_by_path = scan_blindspots.aggregate_counts(findings)
 
@@ -91,11 +124,16 @@ class ScanBlindspotsTests(unittest.TestCase):
             )
             self.assertEqual(rules_by_path["src/lib.rs"], {"ANY-ESCAPE-HATCH": 1})
             self.assertEqual(rules_by_path["src/index.ts"], {"ANY-ESCAPE-HATCH": 1})
-            self.assertNotIn("recovered/dump.py", rules_by_path)
+            self.assertNotIn("vendor/bundled.py", rules_by_path)
+            self.assertNotIn("generated/schema.py", rules_by_path)
+
+            relaxed = scan_blindspots.ScanConfig(mock_threshold=50, sleep_threshold=1.0)
+            relaxed_counts = scan_blindspots.aggregate_counts(scan_blindspots.scan_files(files, root, relaxed))
+            self.assertNotIn("tests/test_service.py", relaxed_counts)
 
     def test_bidirectional_ratchet_states(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             target = root / "mod.py"
             baseline = root / "baseline.json"
             target.write_text("try:\n    x = 1\nexcept Exception:\n    pass\n", encoding="utf-8")
@@ -120,7 +158,7 @@ class PackageReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_a = Path(tmp) / "a"
             out_b = Path(tmp) / "b"
-            base = "https://github.com/daojiAnime/code-anti-patterns/releases/download/v2.0.0"
+            base = "https://github.com/daojiAnime/code-anti-patterns/releases/download/v2.0.1"
             package_release.build_release(SKILL_ROOT, out_a, base)
             package_release.build_release(SKILL_ROOT, out_b, base)
 

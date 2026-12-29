@@ -6,9 +6,9 @@
 
 [English](README.md) | 简体中文
 
-**单一入口、渐进式披露（L1 / L2 / L3）的代码与 Vibe Coding 反模式审计 Skill**，覆盖 Python、Rust、TypeScript、React 以及测试膨胀、删除优先、证据门禁、上下文感知安全与机械双向棘轮。
+**单一入口、渐进式披露（L1 / L2 / L3）的代码与 Vibe Coding 反模式审计 Skill**，覆盖 Python、Rust、TypeScript、React 以及测试膨胀、死代码收敛、证据门禁、上下文感知安全与可配置机械棘轮。
 
-项目内置 **22 个通过 SHA-256 校验的规则包**（17 个来自上游权威规范编译 + 5 个补盲型深度审查包）与 **零依赖 AST 扫描脚本**，按任务需要逐层加载，避免把大段清单塞满上下文。
+整体遵循 **「框架 + 诊断指导 + 启发式工具（具体实现交由模型判断）」** 的克制设计：规则包与扫描命中仅作为待核验的假设与视角，结合目标仓库真实语境做取舍，不强加一刀切写法。内置 **22 个 SHA-256 校验规则包**（17 个上游规范编译 + 5 个自撰补盲视角包）与 **零依赖 AST 扫描脚本**。
 
 ---
 
@@ -53,25 +53,25 @@ npx skills sync -y
 ```text
 审查请求 / git diff
   │
-  ├─► L1（默认必走）   通用 AI 坏味道 + 仅加载匹配后缀的语言包
-  │                    （.py / .rs / .ts / .tsx / .jsx）+ 可选 diff 雷达
+  ├─► L1（默认）     通用 AI 坏味道 + 仅加载匹配后缀的语言包
+  │                  （.py / .rs / .ts / .tsx / .jsx）+ 可选 diff 雷达
   │
-  ├─► L2（按分支加载） 仅在任务命中对应盲区时按需读取：
-  │                    • 测试膨胀与假验证（含协议黄金样本豁免）
-  │                    • 删除优先与四步收缩（含隐式入口与保护区）
-  │                    • 证据驱动 Input-Trace 合并门禁
-  │                    • 上下文感知安全（Profile A 业务服务 / Profile B 协议逆向）
+  ├─► L2（按需）     仅在命中对应盲区信号时披露：
+  │                  • 测试膨胀与假验证
+  │                  • 删除优先与死代码收敛
+  │                  • 证据驱动 Input-Trace 合并门禁
+  │                  • 上下文感知安全与信任边界校准
   │
-  └─► L3（重复问题固化）零依赖 AST 扫描 + 按文件双向棘轮
-                       （scripts/scan_blindspots.py）接入 CI / pre-commit
+  └─► L3（固化）     零依赖启发式 AST 扫描 + 可配置按文件双向棘轮
+                     （scripts/scan_blindspots.py）接入 CI / pre-commit
 ```
 
-### 核心边界与优先级
+### 核心原则与克制
 
-1. **仓库规范优先**：目标仓库的 `CODING_STANDARDS.md`、`AGENTS.md` 和 linter 配置高于通用社区规则。
-2. **保护档案与逆向资产**：默认跳过永久知识库、ADR、已应用迁移文件以及逆向字典/反编译转储/抓包样本；删除任何公开符号前必须核验 5 类隐式入口。
-3. **保护关键测试**：协议/字节级黄金向量、单次写幂等与 `OUTCOME_UNKNOWN` 矩阵、会话生命周期退场矩阵、高并发压测严禁盲目去重合并。
-4. **强制反例证据链**：`Blocker` / `Major` 门禁结论必须给出具体触发输入、`file:line` 传播路径与被破坏的不变量，拒绝“看起来有风险”的空泛警告。
+1. **仓库语境优先**：目标仓库的 `AGENTS.md`、`CODING_STANDARDS.md`、既有架构与 linter 配置高于通用社区规则。
+2. **视角而非教条**：将规则包与扫描命中视作待上下文核验的信号；对于合理、克制或有意为之的实现，保持原样避免无谓重构。
+3. **尊重有意留存的资产**：删除前核验设计档案、已应用迁移、生成契约、参考语料以及框架/RPC/插件/FFI/CLI 等隐式入口。
+4. **提供框架而非微操**：高优先级问题需附带具体输入/故障传播链，并给出与仓库体量相匹配的修复方向，把具体实现细节交由模型自行权衡。
 
 ---
 
@@ -82,7 +82,7 @@ npx skills sync -y
 - **Rust（3，编译）**：`clippy-anti-patterns.md`、`microsoft-pragmatic-rust.md`、`rust-design-anti-patterns.md`
 - **TypeScript（3，编译）**：`typescript-eslint-strict.md`、`google-ts-style.md`、`ts-anti-slop-rules.md`
 - **React（4，编译）**：`react-no-unnecessary-effects.md`、`react-purity-rules.md`、`eslint-react-rules.md`、`posthog-and-vercel-react.md`
-- **补盲深度包（5，自撰）**：
+- **补盲视角包（5，自撰）**：
   - `references/blindspots/test-and-verification-bloat.md`
   - `references/blindspots/deletion-and-dead-weight.md`
   - `references/blindspots/evidence-trace-gate.md`
@@ -93,7 +93,7 @@ npx skills sync -y
 
 ## 内置零依赖扫描器（`scripts/scan_blindspots.py`）
 
-仅依赖 Python 3.11+ 标准库：
+仅依赖 Python 3.11+ 标准库，所有阈值均可通过 CLI 参数按仓库调整：
 
 ```bash
 # 快速扫描当前工作区变更与未跟踪文件
@@ -102,6 +102,9 @@ python3 scripts/scan_blindspots.py . --diff
 # 对比基准分支并输出 JSON
 python3 scripts/scan_blindspots.py . --diff origin/master --format json
 
+# 按仓库习惯自定义启发式阈值
+python3 scripts/scan_blindspots.py . --max-test-file-lines 2000 --mock-threshold 40 --sleep-threshold 0.5
+
 # 为存量大型仓库生成按文件双向棘轮基线
 python3 scripts/scan_blindspots.py . --update-baseline .anti-patterns-baseline.json
 
@@ -109,7 +112,7 @@ python3 scripts/scan_blindspots.py . --update-baseline .anti-patterns-baseline.j
 python3 scripts/scan_blindspots.py . --baseline .anti-patterns-baseline.json --strict-ratchet
 ```
 
-内置规则：`PY-SILENT-EXCEPT`、`PY-DYNAMIC-ATTR`、`PY-ATTR-FALLBACK`、`ANY-ESCAPE-HATCH`、`TEST-FILE-BLOAT`、`TEST-MOCK-DENSITY`、`TEST-REAL-SLEEP`。
+启发式规则：`PY-SILENT-EXCEPT`、`PY-DYNAMIC-ATTR`、`PY-ATTR-FALLBACK`、`ANY-ESCAPE-HATCH`、`TEST-FILE-BLOAT`、`TEST-MOCK-DENSITY`、`TEST-REAL-SLEEP`。
 
 ---
 

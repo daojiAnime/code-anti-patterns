@@ -6,9 +6,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**One progressive Agent Skill for auditing AI-generated slop, Vibe Coding failure modes, and language-specific anti-patterns** across Python, Rust, TypeScript, and React.
+**A progressive Agent Skill providing framework, diagnostic lenses, and heuristic tooling for auditing AI-generated slop, Vibe Coding failure modes, and language-specific anti-patterns** across Python, Rust, TypeScript, and React.
 
-Instead of dumping dozens of checklists into every prompt, `code-anti-patterns` uses a **3-tier progressive disclosure architecture (L1 / L2 / L3)** backed by **22 SHA-256-verified reference packs** (17 compiled from authoritative upstream sources + 5 authored blindspot packs) and a **zero-dependency AST scanner with per-file bidirectional ratchets**.
+Designed around **Framework + Guidance + Tooling (Model-Driven Judgment)**: rules and scanner hits act as calibrated hypotheses to verify in context, leaving concrete implementation choices and trade-offs to the model and repository conventions. Backed by **22 SHA-256-verified reference packs** (17 compiled from upstream standards + 5 authored blindspot packs) and a **zero-dependency AST scanner with configurable bidirectional ratchets**.
 
 ---
 
@@ -53,25 +53,25 @@ npx skills sync -y
 ```text
 Request / git diff
   │
-  ├─► L1 (Default)         Common AI-slop rules + ONLY matching language pack(s)
-  │                        (.py / .rs / .ts / .tsx / .jsx) + optional diff radar
+  ├─► L1 (Default)          Common AI-slop rules + ONLY matching language pack(s)
+  │                         (.py / .rs / .ts / .tsx / .jsx) + optional diff radar
   │
-  ├─► L2 (Branch-Triggered) Disclosed ONLY when the task touches a blindspot:
-  │                        • Test bloat & verification theater
-  │                        • Deletion-first dead-weight cleanup
-  │                        • Evidence-backed Input-Trace merge gate
-  │                        • Context-aware security (Profile A vs Profile B)
+  ├─► L2 (On-Demand)        Disclosed ONLY when relevant blindspot signals appear:
+  │                         • Test bloat & verification theater
+  │                         • Deletion-first dead-weight cleanup
+  │                         • Evidence-backed Input-Trace merge gate
+  │                         • Context-calibrated security & trust boundaries
   │
-  └─► L3 (Repeat-Offender) Deterministic AST scan + per-file bidirectional ratchet
-                           (scripts/scan_blindspots.py) for CI / pre-commit
+  └─► L3 (Legacy Lock-In)   Heuristic AST scan + configurable per-file ratchet
+                            (scripts/scan_blindspots.py) for CI / pre-commit
 ```
 
-### Precedence & Hard Boundaries
+### Guiding Principles & Restraint
 
-1. **Repository standards win**: `CODING_STANDARDS.md`, `AGENTS.md`, and linter configs override generic community rules.
-2. **Protected zones**: Permanent knowledge bases (`docs/knowledge-base/`, `docs/adr/`), applied migrations, and reverse-engineering catalogs (`proto/recovered/`, decompiled dumps, packet captures) are never swept blindly.
-3. **Golden-vector exemptions**: Protocol/binary byte vectors, idempotency / `OUTCOME_UNKNOWN` matrices, lifecycle teardown matrices, and concurrency stress suites are never deduplicated away.
-4. **Input-Trace proof required**: `Blocker` and `Major` gate findings require a concrete trigger, exact `file:line` path, and broken invariant — no speculative hedging.
+1. **Repository context wins**: `AGENTS.md`, `CODING_STANDARDS.md`, architecture, and linter configs take precedence over generic community defaults.
+2. **Lenses over dogma**: Treat packs and scanner output as candidate signals; leave intentional, proportional, or harmless patterns untouched.
+3. **Respect intentional artifacts**: Check design archives, applied migrations, generated schemas, reference corpora, and implicit entrypoints (framework, RPC, plugin, FFI, CLI) before flagging unused code.
+4. **Framework over micro-prescription**: Ground high-severity findings in concrete input/failure traces and suggest proportional directions — concrete implementation details stay with the model.
 
 ---
 
@@ -96,11 +96,11 @@ Request / git diff
 
 | Pack | Focus |
 |---|---|
-| `references/blindspots/test-and-verification-bloat.md` | Closed justification loops, verification theater, mock chains, golden-vector exemptions |
-| `references/blindspots/deletion-and-dead-weight.md` | 4-step contraction law, 5 implicit-entrypoint checks, protected archival/RE zones |
-| `references/blindspots/evidence-trace-gate.md` | Mandatory Input-Trace proof, `OUTCOME_UNKNOWN` writes, lifecycle symmetry, pool safety, cancellation |
-| `references/blindspots/context-aware-security.md` | Profile A (multi-tenant SaaS/API/Web) vs Profile B (protocol engines / RE workspaces) + universal crypto/deserialization |
-| `references/blindspots/mechanical-ratchets.md` | `scan_blindspots.py` CLI usage, bidirectional per-file ratchets, safe external harness scoping |
+| `references/blindspots/test-and-verification-bloat.md` | Closed justification loops, verification theater, fragile mocks, failure-domain checks, intentional test suites |
+| `references/blindspots/deletion-and-dead-weight.md` | End-to-end migration closure, dead-weight candidates, implicit reachability checks, archival restraint |
+| `references/blindspots/evidence-trace-gate.md` | Evidence/Input-Trace standard, ambiguous external mutations, lifecycle symmetry, resource safety, cancellation |
+| `references/blindspots/context-aware-security.md` | Threat-model calibration, identity/scope isolation, untrusted input/SSRF, secrets/transport/crypto hygiene |
+| `references/blindspots/mechanical-ratchets.md` | Tooling vs. judgment, `scan_blindspots.py` CLI & thresholds, per-file bidirectional ratchets, external analyzers |
 
 ---
 
@@ -115,6 +115,9 @@ python3 scripts/scan_blindspots.py . --diff
 # Compare against a base branch and output JSON
 python3 scripts/scan_blindspots.py . --diff origin/master --format json
 
+# Tune thresholds to match repository conventions
+python3 scripts/scan_blindspots.py . --max-test-file-lines 2000 --mock-threshold 40 --sleep-threshold 0.5
+
 # Initialize a per-file bidirectional ratchet baseline on a legacy repo
 python3 scripts/scan_blindspots.py . --update-baseline .anti-patterns-baseline.json
 
@@ -122,7 +125,7 @@ python3 scripts/scan_blindspots.py . --update-baseline .anti-patterns-baseline.j
 python3 scripts/scan_blindspots.py . --baseline .anti-patterns-baseline.json --strict-ratchet
 ```
 
-Built-in rules: `PY-SILENT-EXCEPT`, `PY-DYNAMIC-ATTR`, `PY-ATTR-FALLBACK`, `ANY-ESCAPE-HATCH`, `TEST-FILE-BLOAT`, `TEST-MOCK-DENSITY`, `TEST-REAL-SLEEP`.
+Heuristic rules: `PY-SILENT-EXCEPT`, `PY-DYNAMIC-ATTR`, `PY-ATTR-FALLBACK`, `ANY-ESCAPE-HATCH`, `TEST-FILE-BLOAT`, `TEST-MOCK-DENSITY`, `TEST-REAL-SLEEP`.
 
 ---
 

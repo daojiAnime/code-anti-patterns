@@ -1,46 +1,46 @@
-<!-- COMPILED-REFERENCE: id=blindspot-context-aware-security | kind=authored | origin=authored://references/blindspots/context-aware-security.md | license=MIT | sha256=a0822ac4ae0206dfc7dc14fcf14c8fe8f8595dd4967d9b12edc04584ee2602fc -->
+<!-- COMPILED-REFERENCE: id=blindspot-context-aware-security | kind=authored | origin=authored://references/blindspots/context-aware-security.md | license=MIT | sha256=5df2061a857f03e6d13e8aead7610743564e278c8b3b4d489c0d06ed97168b8b -->
 
 # Context-Aware Security Anti-Patterns
 
 ## Table of Contents
 
-1. [Step 0: Classify the Repository Security Profile](#1-step-0-classify-the-repository-security-profile)
-2. [Profile A: Multi-Tenant Services, APIs & Web Frontends](#2-profile-a-multi-tenant-services-apis--web-frontends)
-3. [Profile B: Protocol Engines, CLI Tooling & Reverse-Engineering Workspaces](#3-profile-b-protocol-engines-cli-tooling--reverse-engineering-workspaces)
-4. [Universal Security Anti-Patterns (All Profiles)](#4-universal-security-anti-patterns-all-profiles)
+1. [Calibrating to Threat Model & Trust Boundaries](#1-calibrating-to-threat-model--trust-boundaries)
+2. [Identity, Authorization & Scope Isolation](#2-identity-authorization--scope-isolation)
+3. [Untrusted Input, Deserialization & Outbound Requests](#3-untrusted-input-deserialization--outbound-requests)
+4. [Secrets, Telemetry, Transport & Cryptography](#4-secrets-telemetry-transport--cryptography)
 
 ---
 
-## 1. Step 0: Classify the Repository Security Profile
+## 1. Calibrating to Threat Model & Trust Boundaries
 
-Generic security checklists generate severe false positives when applied blindly across domains (for example, flagging intentional local diagnostic traces or low-level memory inspection in a reverse-engineering repo while missing TLS fingerprint leaks in an automation client).
+Generic security checklists produce heavy noise when applied uniformly across every repository — flagging intentional local diagnostic behavior or low-level systems inspection while missing real boundary bugs.
 
-Determine the active profile from `AGENTS.md`, `CODING_STANDARDS.md`, and directory structure **before** flagging findings:
+Before reporting security findings, identify the repository's actual context from `AGENTS.md`, `CODING_STANDARDS.md`, docs, and architecture:
 
-- **Profile A (Service / SaaS / Web / Multi-Tenant Control Plane)**: Handles untrusted user requests, tenant isolation, customer credentials, web UI, or shared operational logs.
-- **Profile B (Protocol Engine / Reverse Engineering / Local Research / Kernel & Binary Tooling)**: Operates in local or dedicated research sandboxes, analyzes binaries/drivers/packets, or emulates strict wire/TLS client fingerprints.
+- **Who controls the input?** (Anonymous internet users, authenticated tenants, internal operators, or local developer files.)
+- **What trust boundary does it cross?** (Public HTTP/UI, shared database/logs, inter-service RPC, or a strictly local offline tool.)
+- **What trade-offs are documented?** When a repository intentionally permits a local or low-level behavior (such as verbose local diagnostic output, raw memory inspection, or custom low-level tooling), honor that documented choice and focus your review on whether the boundary protecting it holds (file permissions, repository ignore rules, explicit isolation).
 
-When `AGENTS.md` explicitly authorizes a domain behavior (e.g., plaintext diagnostic spans protected by `0600` local file permissions, or raw pointer/memory reads in an unpacker), **honor the repository contract** and audit the boundary that protects it instead.
+## 2. Identity, Authorization & Scope Isolation
 
-## 2. Profile A: Multi-Tenant Services, APIs & Web Frontends
+Relevant whenever multiple users, roles, or tenants share infrastructure:
 
-- **Credential & Secret Leakage into Logs/Responses (`Blocker`)**: Writing passwords, session cookies/tokens, bearer headers, proxy auth URLs (`http://user:pass@host`), raw SQL text, or full stack traces into user-visible API responses or shared operational log tables.
-- **Tenant Boundary Bypass (`Blocker`)**: Trusting client-supplied `tenant_id` / `user_id` from request bodies instead of authenticated session context, or omitting tenant predicates in SQL/ORM queries.
-- **Injection & Unsanitized Execution (`Blocker`)**: String-formatted SQL (`f"SELECT ... {val}"`), `shell=True` / `sh -c` with interpolated user strings, template injection, or React `dangerouslySetInnerHTML` / DOM `innerHTML` without a strict sanitizer.
-- **SSRF & Unbounded Outbound Fetch (`Blocker` / `Major`)**: Fetching user-supplied URLs without scheme/host allowlists and private-CIDR (`127.0.0.0/8`, `169.254.169.254`, `10.0.0.0/8`) blocking.
-- **Auth & JWT Footguns (`Blocker`)**: Accepting unsigned/weak JWTs, missing rate limits or lockouts on credential endpoints, or using non-CSPRNG (`random.random()`, `Math.random()`) for tokens, OTPs, or IDs.
+- **Client-Trusted Identity or Scope**: Taking tenant, account, or role identifiers from request bodies/query params instead of verified authentication context, or omitting ownership/scope predicates on reads and writes.
+- **Auth & Token Pitfalls**: Accepting unsigned/weak tokens, skipping expiration/audience checks, omitting rate limiting on sensitive credential endpoints, or generating tokens/OTPs with non-cryptographic randomness.
+- **Cross-Scope Cache / Fallback Leaks**: Sharing mutable in-memory caches or fallback defaults across tenants/sessions without keying by scope.
 
-## 3. Profile B: Protocol Engines, CLI Tooling & Reverse-Engineering Workspaces
+## 3. Untrusted Input, Deserialization & Outbound Requests
 
-Do not spam generic web-app warnings on intentional binary analysis, FFI, or local diagnostic hooks. Focus on the failures that actually compromise protocol or research workspaces:
+Evaluate reachability before raising severity — trusted compile-time constants are not injection bugs:
 
-- **Transport & Fingerprint Downgrade (`Blocker`)**: Introducing standard HTTP clients (`httpx`, `requests`, `fetch`, default `reqwest` without configured TLS profile) into modules mandated to use browser-impersonating or custom TLS transports (pinned cipher/ALPN stacks), or letting static device identifiers (`process_id`, hardware hashes, monotonic sequence IDs) drift mid-session.
-- **Forgotten TLS / Certificate Bypass (`Blocker`)**: Leaving debug `verify=False`, `danger_accept_invalid_certs(true)`, or `NODE_TLS_REJECT_UNAUTHORIZED=0` enabled in production or daemon targets.
-- **Wire-Level Anti-Detection & Framing Drift (`Major` / `Blocker`)**: Misaligned payload sharding, leaked unmasked control bits, synchronized thundering-herd retries without jitter/phase staggering, or unisolated proxy exits after a soft-ban response.
-- **Secret & Live-Sample Spill into Git (`Blocker`)**: Staging real account vaults, `.secrets/`, live session dumps, `.env` files, or private keys inside tracked source paths or test fixtures.
+- **Injection & Unsanitized Sinks**: Building SQL, shell commands, templates, or raw HTML/DOM fragments by concatenating untrusted input instead of using parameterized queries, argument arrays, strict escaping, or sanitizers.
+- **Path Traversal & Archive Extraction**: Joining user- or archive-supplied paths without validating that the resolved canonical path stays inside the intended root directory.
+- **Unsafe Deserialization / Code Execution**: Passing untrusted input to dynamic eval, unsafe object loaders, or unvalidated YAML/binary deserializers.
+- **Unrestricted Outbound Fetches (SSRF)**: Fetching arbitrary caller-supplied URLs without scheme/destination validation and internal-address restrictions when running in server environments.
 
-## 4. Universal Security Anti-Patterns (All Profiles)
+## 4. Secrets, Telemetry, Transport & Cryptography
 
-- **Hardcoded Production Secrets (`Blocker`)**: Embedding live API keys, private keys, or proxy credentials directly in committed source files rather than environment/vault injection.
-- **Broken Cryptography (`Major` / `Blocker`)**: Using ECB mode, static IVs/nonces in AES-GCM/ChaCha20, MD5/SHA1 for password hashing, or non-constant-time secret comparison (`==` instead of `hmac.compare_digest` / `subtle::ConstantTimeEq`) on authentication tags.
-- **Path Traversal & Unsafe Deserialization (`Blocker`)**: Joining untrusted archive entries or filenames without canonical `resolve()` prefix verification (ZipSlip), or loading untrusted data via `pickle.loads`, `yaml.load` (without `SafeLoader`), or `eval()`.
+- **Secret & Sensitive-Data Exposure**: Hardcoding live credentials in tracked source files, committing local env/key files, or leaking tokens, passwords, connection strings, raw queries, or full internal tracebacks into user-facing responses and shared operational logs.
+- **Transport Verification & Consistency**: Disabling TLS certificate/hostname verification in production paths (forgotten debug overrides), or bypassing a repository's mandated transport/client stack where consistent transport behavior or security policy is explicitly required.
+- **Cryptographic Hygiene**: Avoid broken primitives or modes for security purposes (e.g., ECB mode, reused nonces/IVs with AEAD ciphers, fast hashes for password storage, or non-constant-time comparison for authentication tags/secrets). Checksums used solely for non-adversarial caching or deduplication are fine.
+- **Exercise Restraint on Low-Level / Local Contexts**: Avoid treating every pointer cast, `unsafe` block, or non-security hash as a vulnerability; trace whether untrusted input can actually violate memory safety, confidentiality, or integrity.

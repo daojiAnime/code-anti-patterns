@@ -296,7 +296,7 @@ kind = "authored"
 origin = "authored://references/blindspots/test-and-verification-bloat.md"
 license = "MIT"
 title = "Test-Suite Bloat & Verification Theater"
-sha256 = "29192bae5f4779f0f8679f2230a7e1014a44da9db1e0e2c6b7cc31707205217d"
+sha256 = "2d7185905f71daae98a8815b65cdd90789f096647d96864673491f8b3263fa79"
 
 [[targets]]
 id = "blindspot-deletion-dead-weight"
@@ -306,7 +306,7 @@ kind = "authored"
 origin = "authored://references/blindspots/deletion-and-dead-weight.md"
 license = "MIT"
 title = "Deletion-First Cleanup & Dead-Weight Removal"
-sha256 = "271512185ae767369495d55ab4b4247b41e192006f271eedc0d187d9ea0762a7"
+sha256 = "70bb5d9cae91b8fde2c80b2da582678d5c06bf8f89bbe03cbccacd333d0b13eb"
 
 [[targets]]
 id = "blindspot-evidence-trace-gate"
@@ -316,7 +316,7 @@ kind = "authored"
 origin = "authored://references/blindspots/evidence-trace-gate.md"
 license = "MIT"
 title = "Evidence-Backed Input-Trace Gate"
-sha256 = "479ace9d2535778c17914d997e500f1220cd345624c1449ae025cfa985725b3b"
+sha256 = "8a27403164432d27e70edb09429550a58725b4634ab772d7ee42cda2a69c3be0"
 
 [[targets]]
 id = "blindspot-context-aware-security"
@@ -326,7 +326,7 @@ kind = "authored"
 origin = "authored://references/blindspots/context-aware-security.md"
 license = "MIT"
 title = "Context-Aware Security Anti-Patterns"
-sha256 = "a0822ac4ae0206dfc7dc14fcf14c8fe8f8595dd4967d9b12edc04584ee2602fc"
+sha256 = "5df2061a857f03e6d13e8aead7610743564e278c8b3b4d489c0d06ed97168b8b"
 
 [[targets]]
 id = "blindspot-mechanical-ratchets"
@@ -336,4 +336,4 @@ kind = "authored"
 origin = "authored://references/blindspots/mechanical-ratchets.md"
 license = "MIT"
 title = "Mechanical Scans & Bidirectional Ratchets"
-sha256 = "199ed2ba30a3a5ff4bda3c234af287f95254dbb73d2663cc3f2b657f3dd74933"
+sha256 = "d115708217d19e1f4aa025ab42db50b2e8924c968e783947f2e90051b903d034"

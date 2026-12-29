@@ -1,22 +1,24 @@
-<!-- COMPILED-REFERENCE: id=blindspot-mechanical-ratchets | kind=authored | origin=authored://references/blindspots/mechanical-ratchets.md | license=MIT | sha256=199ed2ba30a3a5ff4bda3c234af287f95254dbb73d2663cc3f2b657f3dd74933 -->
+<!-- COMPILED-REFERENCE: id=blindspot-mechanical-ratchets | kind=authored | origin=authored://references/blindspots/mechanical-ratchets.md | license=MIT | sha256=d115708217d19e1f4aa025ab42db50b2e8924c968e783947f2e90051b903d034 -->
 
 # Mechanical Scans & Bidirectional Ratchets
 
 ## Table of Contents
 
-1. [When to Escalate to Tier 3 (Mechanical Scan)](#1-when-to-escalate-to-tier-3-mechanical-scan)
+1. [Role of Heuristic Tooling vs. Model Judgment](#1-role-of-heuristic-tooling-vs-model-judgment)
 2. [Using Bundled `scripts/scan_blindspots.py`](#2-using-bundled-scriptsscan_blindspotspy)
-3. [Designing Bidirectional Ratchets for Legacy Repos](#3-designing-bidirectional-ratchets-for-legacy-repos)
-4. [Safe Usage of External Harnesses (`deslop-please` / `desloppify`)](#4-safe-usage-of-external-harnesses-deslop-please--desloppify)
+3. [Per-File Bidirectional Ratchets for Legacy Codebases](#3-per-file-bidirectional-ratchets-for-legacy-codebases)
+4. [Pairing Safely with External Static Analyzers](#4-pairing-safely-with-external-static-analyzers)
 
 ---
 
-## 1. When to Escalate to Tier 3 (Mechanical Scan)
+## 1. Role of Heuristic Tooling vs. Model Judgment
 
-Pure LLM eyeball reviews miss scattered regressions across large diffs and waste tokens scanning clean files. Escalate to Tier 3 when:
+Pure manual reading misses scattered regressions in large diffs, while rigid static heuristics generate false positives when applied blindly. Use both where each is strongest:
 
-- **Scoping a multi-file diff or module audit**: Run the deterministic scanner first so LLM context goes directly to exact `file:line` hotspots.
-- **Locking out repeat offenders**: An anti-pattern (e.g., `getattr` shims, `try/except AttributeError`, silent `except Exception`, `: any` casts, or 2,000-line mock-heavy test files) has recurred more than once and needs a CI / pre-commit gate.
+- **Tooling excels at**: Fast hotspot discovery across multi-file diffs, consistent counting, and preventing repeat regressions via CI baselines.
+- **Model judgment excels at**: Verifying whether a flagged line is a real bug or an intentional idiom, distinguishing trusted boundaries from untrusted inputs, and picking the right fix shape for the codebase.
+
+Treat every scanner hit as a **candidate signal** to inspect in context, not an automatic mandate to refactor.
 
 ## 2. Using Bundled `scripts/scan_blindspots.py`
 
@@ -25,14 +27,15 @@ Pure LLM eyeball reviews miss scattered regressions across large diffs and waste
 ### Quick Commands
 
 ```bash
-# 1. Fast pre-review radar on changed/untracked files in current git worktree
+# 1. Fast hotspot radar on changed/untracked files in current git worktree
 python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> --diff
 
-# 2. Diff against a base branch (e.g., origin/master or origin/main)
-python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> --diff origin/master
+# 2. Diff against a base branch with JSON output
+python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> --diff origin/master --format json
 
-# 3. Targeted directory scan with JSON output
-python3 <skill_dir>/scripts/scan_blindspots.py <repo_root>/src --format json
+# 3. Tune thresholds to fit a repository's conventions
+python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> \
+  --max-test-file-lines 2000 --mock-threshold 40 --sleep-threshold 0.5
 
 # 4. Initialize or refresh a bidirectional ratchet baseline for a legacy repo
 python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> \
@@ -43,31 +46,31 @@ python3 <skill_dir>/scripts/scan_blindspots.py <repo_root> \
   --baseline <repo_root>/.anti-patterns-baseline.json --strict-ratchet
 ```
 
-### Built-In Mechanical Rules
+### Built-In Heuristic Rules
 
-| Rule ID | Target | What It Detects |
+| Rule ID | Target | Candidate Signal |
 |---|---|---|
-| `PY-SILENT-EXCEPT` | `.py` (AST) | `except` blocks that swallow errors without `raise`, explicit error `return`, or `logger.exception` / `logger.error` |
-| `PY-DYNAMIC-ATTR` | `.py` prod (AST) | `getattr`, `setattr`, `hasattr`, and `.__dict__.get` dynamic escape hatches (allowlisting `sys.frozen` & platform checks) |
-| `PY-ATTR-FALLBACK` | `.py` prod (AST) | `try ... except AttributeError` duck-typing compatibility shims |
-| `ANY-ESCAPE-HATCH` | `.py`, `.rs`, `.ts`, `.tsx` | Unqualified `# type: ignore`, TypeScript `as any` / `: any` / `as unknown as`, and non-test Rust `.unwrap()` |
-| `TEST-FILE-BLOAT` | `test*` / `*spec*` | Test files exceeding 1,200 lines or single test functions exceeding 250 lines |
-| `TEST-MOCK-DENSITY` | `test*` / `*spec*` | Test files with `>= 25` mock/patch occurrences (`MagicMock`, `AsyncMock`, `monkeypatch`, `patch(`, `vi.mock`, `jest.mock`) |
-| `TEST-REAL-SLEEP` | `test*` / `*spec*` | Hardcoded blocking or async sleeps (`> 0.1s`) inside unit tests |
+| `PY-SILENT-EXCEPT` | `.py` (AST) | `except` blocks with no `raise`, explicit non-`None` return, or error-level log call |
+| `PY-DYNAMIC-ATTR` | `.py` prod (AST) | `getattr`, `setattr`, `hasattr`, and `.__dict__.get` dynamic access |
+| `PY-ATTR-FALLBACK` | `.py` prod (AST) | `try ... except AttributeError` compatibility fallback patterns |
+| `ANY-ESCAPE-HATCH` | `.py`, `.rs`, `.ts`, `.tsx` | Bare `# type: ignore`, TypeScript `: any` / `as any` / `<any>` / `as unknown as`, and non-test Rust `.unwrap()` |
+| `TEST-FILE-BLOAT` | test files | Files above `--max-test-file-lines` (default `1500`) or Python test functions above `--max-test-func-lines` (default `200`) |
+| `TEST-MOCK-DENSITY` | test files | Mock/patch token counts at or above `--mock-threshold` (default `30`) |
+| `TEST-REAL-SLEEP` | test files | Hardcoded sleeps above `--sleep-threshold` seconds (default `0.2s`) in unit tests |
 
-Generated, vendor, build, migration, knowledge-base, and reverse-engineering dump directories (`node_modules`, `target`, `.venv`, `vendor`, `migrations`, `knowledge-base`, `recovered`, `ida_annotated`, `unpacked`) are automatically excluded. Pass `--exclude "<glob>"` for custom exclusions.
+Standard VCS, dependency, build, and cache directories (`.git`, `node_modules`, `target`, `.venv`, `dist`, `build`, `vendor`, caches) are excluded by default. Pass `--exclude "<glob>"` to skip generated code, migrations, archives, or other repo-specific directories.
 
-## 3. Designing Bidirectional Ratchets for Legacy Repos
+## 3. Per-File Bidirectional Ratchets for Legacy Codebases
 
-In 100k–500k LOC codebases, turning on a new rule globally fails hundreds of legacy lines, while ignoring legacy files lets debt grow unchecked. Use a **bidirectional ratchet**:
+In large existing repositories, enabling a new check globally creates overwhelming noise, while exempting legacy code wholesale lets debt accumulate silently. A **bidirectional ratchet** balances both:
 
-1. **Freeze Current Debt Per File**: Record exact `(file, rule) -> count` baselines rather than repo-wide totals so cleaning file A cannot subsidize new slop in file B.
-2. **Block Upward Drift**: Any new file with count `> 0` or existing file exceeding its recorded count fails CI immediately.
-3. **Ratchet Downward Automatically**: When a developer cleans up legacy violations and a file's count drops below its recorded baseline (or hits zero), require updating the baseline entry downward so debt can never creep back up.
+1. **Freeze Debt Per File**: Record `(file, rule) -> count` rather than a repo-wide total so cleanup in one module cannot subsidize regressions in another.
+2. **Block Upward Drift**: Any new file with findings or existing file exceeding its recorded count fails CI.
+3. **Tighten Downward**: When a file's count drops below its baseline (or reaches zero), tighten the baseline entry so retired debt stays retired.
 
-## 4. Safe Usage of External Harnesses (`deslop-please` / `desloppify`)
+## 4. Pairing Safely with External Static Analyzers
 
-When pairing this skill with external static analyzers:
+When supplementing this skill with external linters, dead-code detectors, or architectural scanners:
 
-- **Scope Narrowly**: Point `deslop-please --lang <rust|py|ts>` at a specific core source subdirectory (`src/`, `app/domain/`) to inspect cross-module `field-leak` (shallow module encapsulation leaks). Never run repo-root sweeps across decompiled C/H dumps, generated protobufs, or vendored trees.
-- **Read-Only Discovery Over Unattended Loops**: Use external harnesses as read-only hotspot radars or `--allow` ratchets. Never unleash unattended multi-pass "score-chasing" auto-rewrites across stateful production workflows where moving abstractions can silently break idempotency, transaction boundaries, or wire contracts.
+- **Scope Narrowly**: Run structural analyzers against focused source subdirectories rather than repo roots containing generated code, vendored trees, fixtures, or archival assets.
+- **Prefer Read-Only Discovery Over Blind Rewrites**: Use automated scorecards and structural reports to inform human or model-guided decisions rather than running unattended multi-pass rewrites that chase metrics and risk breaking subtle contracts or concurrency guarantees.

@@ -22,34 +22,26 @@ DEFAULT_EXCLUDED_DIRS = frozenset(
     {
         ".git",
         ".hg",
+        ".svn",
         "node_modules",
         "target",
         ".venv",
         "venv",
         "dist",
         "build",
+        "out",
+        "coverage",
         "vendor",
         "__pycache__",
         ".mypy_cache",
         ".ruff_cache",
         ".pytest_cache",
-        "migrations",
-        "knowledge-base",
-        "recovered",
-        "ida_annotated",
-        "unpacked",
+        ".next",
+        ".turbo",
     }
 )
 SUPPORTED_EXTENSIONS = frozenset({".py", ".rs", ".ts", ".tsx", ".js", ".jsx"})
 DYNAMIC_ATTR_FUNCS = frozenset({"getattr", "setattr", "hasattr"})
-ALLOWED_PLATFORM_ATTRS = frozenset(
-    {
-        ("sys", "frozen"),
-        ("os", "fchmod"),
-        ("subprocess", "CREATE_NO_WINDOW"),
-        ("ctypes", "windll"),
-    }
-)
 ERROR_LOG_METHODS = frozenset({"exception", "error", "critical", "warn", "warning"})
 MOCK_TOKEN_RE = re.compile(r"\b(?:MagicMock|AsyncMock|monkeypatch|patch|vi\.mock|jest\.mock)\b")
 PY_BARE_TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b(?!\s*\[)")
@@ -57,11 +49,19 @@ TS_ANY_RE = re.compile(r"(?::\s*any\b|\bas\s+any\b|<any>|\bas\s+unknown\s+as\b)"
 RS_UNWRAP_RE = re.compile(r"\.unwrap\(\)")
 RS_THREAD_SLEEP_RE = re.compile(r"\bthread::sleep\s*\(")
 RS_CFG_TEST_RE = re.compile(r"#\[cfg\(\s*test\s*\)\]")
-MOCK_DENSITY_THRESHOLD = 25
-TEST_FILE_MAX_LINES = 1200
-TEST_FUNC_MAX_LINES = 250
-SLEEP_THRESHOLD_SECONDS = 0.1
+DEFAULT_MOCK_THRESHOLD = 30
+DEFAULT_TEST_FILE_MAX_LINES = 1500
+DEFAULT_TEST_FUNC_MAX_LINES = 200
+DEFAULT_SLEEP_THRESHOLD_SECONDS = 0.2
 BASELINE_VERSION = 1
+
+@dataclass(frozen=True)
+class ScanConfig:
+    enabled_rules: set[str] | None = None
+    max_test_file_lines: int = DEFAULT_TEST_FILE_MAX_LINES
+    max_test_func_lines: int = DEFAULT_TEST_FUNC_MAX_LINES
+    mock_threshold: int = DEFAULT_MOCK_THRESHOLD
+    sleep_threshold: float = DEFAULT_SLEEP_THRESHOLD_SECONDS
 
 @dataclass(frozen=True)
 class Finding:
@@ -186,7 +186,7 @@ def _catches_attribute_error(handler: ast.ExceptHandler) -> bool:
 def _is_dynamic_attr_call(node: ast.Call) -> tuple[bool, str]:
     func = node.func
     if isinstance(func, ast.Name) and func.id in DYNAMIC_ATTR_FUNCS:
-        return not _is_allowed_platform_attr(node), f"{func.id}(...)"
+        return True, f"{func.id}(...)"
     is_builtin_alias = (
         isinstance(func, ast.Attribute)
         and isinstance(func.value, ast.Name)
@@ -194,7 +194,7 @@ def _is_dynamic_attr_call(node: ast.Call) -> tuple[bool, str]:
         and func.attr in DYNAMIC_ATTR_FUNCS
     )
     if is_builtin_alias and isinstance(func, ast.Attribute):
-        return not _is_allowed_platform_attr(node), f"builtins.{func.attr}(...)"
+        return True, f"builtins.{func.attr}(...)"
     is_dict_get = (
         isinstance(func, ast.Attribute)
         and func.attr == "get"
@@ -204,16 +204,6 @@ def _is_dynamic_attr_call(node: ast.Call) -> tuple[bool, str]:
     if is_dict_get:
         return True, "__dict__.get(...)"
     return False, ""
-
-def _is_allowed_platform_attr(node: ast.Call) -> bool:
-    if len(node.args) < 2:
-        return False
-    target, attr_arg = node.args[0], node.args[1]
-    if not isinstance(target, ast.Name) or not isinstance(attr_arg, ast.Constant):
-        return False
-    if not isinstance(attr_arg.value, str):
-        return False
-    return (target.id, attr_arg.value) in ALLOWED_PLATFORM_ATTRS
 
 def _extract_sleep_seconds(node: ast.Call) -> float | None:
     func = node.func
@@ -234,10 +224,10 @@ def _scan_python(
     text: str,
     *,
     is_test: bool,
-    enabled_rules: set[str] | None,
+    config: ScanConfig,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    if _rule_on("ANY-ESCAPE-HATCH", enabled_rules):
+    if _rule_on("ANY-ESCAPE-HATCH", config.enabled_rules):
         for idx, line in enumerate(lines, start=1):
             if PY_BARE_TYPE_IGNORE_RE.search(line):
                 findings.append(Finding("ANY-ESCAPE-HATCH", rel, idx, "unqualified '# type: ignore'"))
@@ -245,7 +235,7 @@ def _scan_python(
         tree = ast.parse(text, filename=rel)
     except SyntaxError:
         return findings
-    findings.extend(_scan_python_ast(rel, tree, is_test=is_test, enabled_rules=enabled_rules))
+    findings.extend(_scan_python_ast(rel, tree, is_test=is_test, config=config))
     return findings
 
 def _scan_python_ast(
@@ -253,22 +243,23 @@ def _scan_python_ast(
     tree: ast.AST,
     *,
     is_test: bool,
-    enabled_rules: set[str] | None,
+    config: ScanConfig,
 ) -> list[Finding]:
     findings: list[Finding] = []
+    enabled = config.enabled_rules
     for node in ast.walk(tree):
         if isinstance(node, ast.ExceptHandler):
-            findings.extend(_check_except_handler(rel, node, is_test=is_test, enabled_rules=enabled_rules))
-        elif not is_test and isinstance(node, ast.Call) and _rule_on("PY-DYNAMIC-ATTR", enabled_rules):
+            findings.extend(_check_except_handler(rel, node, is_test=is_test, enabled_rules=enabled))
+        elif not is_test and isinstance(node, ast.Call) and _rule_on("PY-DYNAMIC-ATTR", enabled):
             flagged, label = _is_dynamic_attr_call(node)
             if flagged:
                 findings.append(Finding("PY-DYNAMIC-ATTR", rel, node.lineno, f"dynamic attribute access via {label}"))
-        elif is_test and isinstance(node, ast.Call) and _rule_on("TEST-REAL-SLEEP", enabled_rules):
+        elif is_test and isinstance(node, ast.Call) and _rule_on("TEST-REAL-SLEEP", enabled):
             seconds = _extract_sleep_seconds(node)
-            if seconds is not None and seconds > SLEEP_THRESHOLD_SECONDS:
+            if seconds is not None and seconds > config.sleep_threshold:
                 findings.append(Finding("TEST-REAL-SLEEP", rel, node.lineno, f"real sleep({seconds}s) in unit test"))
         elif is_test and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            _check_test_func_size(rel, node, findings, enabled_rules)
+            _check_test_func_size(rel, node, findings, config)
     return findings
 
 def _check_except_handler(
@@ -289,15 +280,15 @@ def _check_test_func_size(
     rel: str,
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     findings: list[Finding],
-    enabled_rules: set[str] | None,
+    config: ScanConfig,
 ) -> None:
-    if not _rule_on("TEST-FILE-BLOAT", enabled_rules) or not node.name.startswith("test_"):
+    if not _rule_on("TEST-FILE-BLOAT", config.enabled_rules) or not node.name.startswith("test_"):
         return
     end_line = node.end_lineno or node.lineno
     length = end_line - node.lineno + 1
-    if length > TEST_FUNC_MAX_LINES:
+    if length > config.max_test_func_lines:
         findings.append(
-            Finding("TEST-FILE-BLOAT", rel, node.lineno, f"test function '{node.name}' is {length} lines (> {TEST_FUNC_MAX_LINES})")
+            Finding("TEST-FILE-BLOAT", rel, node.lineno, f"test function '{node.name}' is {length} lines (> {config.max_test_func_lines})")
         )
 
 def _scan_rust(
@@ -349,16 +340,18 @@ def _scan_test_metrics(
     rel: str,
     lines: list[str],
     text: str,
-    enabled_rules: set[str] | None,
+    config: ScanConfig,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    if _rule_on("TEST-FILE-BLOAT", enabled_rules) and len(lines) > TEST_FILE_MAX_LINES:
-        findings.append(Finding("TEST-FILE-BLOAT", rel, 1, f"test file has {len(lines)} lines (> {TEST_FILE_MAX_LINES})"))
-    if _rule_on("TEST-MOCK-DENSITY", enabled_rules):
+    if _rule_on("TEST-FILE-BLOAT", config.enabled_rules) and len(lines) > config.max_test_file_lines:
+        findings.append(
+            Finding("TEST-FILE-BLOAT", rel, 1, f"test file has {len(lines)} lines (> {config.max_test_file_lines})")
+        )
+    if _rule_on("TEST-MOCK-DENSITY", config.enabled_rules):
         count = len(MOCK_TOKEN_RE.findall(text))
-        if count >= MOCK_DENSITY_THRESHOLD:
+        if count >= config.mock_threshold:
             findings.append(
-                Finding("TEST-MOCK-DENSITY", rel, 1, f"high mock/patch density ({count} >= {MOCK_DENSITY_THRESHOLD})")
+                Finding("TEST-MOCK-DENSITY", rel, 1, f"high mock/patch density ({count} >= {config.mock_threshold})")
             )
     return findings
 
@@ -368,8 +361,9 @@ def _rule_on(rule_id: str, enabled_rules: set[str] | None) -> bool:
 def scan_files(
     files: list[Path],
     root: Path,
-    enabled_rules: set[str] | None = None,
+    config: ScanConfig | None = None,
 ) -> list[Finding]:
+    cfg = config or ScanConfig()
     findings: list[Finding] = []
     for file_path in files:
         rel = _rel_posix(file_path, root)
@@ -380,13 +374,13 @@ def scan_files(
         lines = text.splitlines()
         is_test = _is_test_path(rel)
         if file_path.suffix == ".py":
-            findings.extend(_scan_python(rel, lines, text, is_test=is_test, enabled_rules=enabled_rules))
+            findings.extend(_scan_python(rel, lines, text, is_test=is_test, config=cfg))
         elif file_path.suffix == ".rs":
-            findings.extend(_scan_rust(rel, lines, is_test=is_test, enabled_rules=enabled_rules))
+            findings.extend(_scan_rust(rel, lines, is_test=is_test, enabled_rules=cfg.enabled_rules))
         elif file_path.suffix in {".ts", ".tsx", ".js", ".jsx"}:
-            findings.extend(_scan_ts_js(rel, lines, enabled_rules=enabled_rules))
+            findings.extend(_scan_ts_js(rel, lines, enabled_rules=cfg.enabled_rules))
         if is_test:
-            findings.extend(_scan_test_metrics(rel, lines, text, enabled_rules))
+            findings.extend(_scan_test_metrics(rel, lines, text, cfg))
     return sorted(findings, key=lambda f: (f.path, f.line, f.rule))
 
 def aggregate_counts(findings: list[Finding]) -> dict[str, dict[str, int]]:
@@ -459,6 +453,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--diff", nargs="?", const="HEAD", default=None, help="Scan git diff + untracked files.")
     parser.add_argument("--exclude", action="append", default=[], help="Extra POSIX glob pattern to exclude.")
     parser.add_argument("--rules", default="", help="Comma-separated rule IDs to enable.")
+    parser.add_argument("--max-test-file-lines", type=int, default=DEFAULT_TEST_FILE_MAX_LINES, help="Test file size heuristic threshold.")
+    parser.add_argument("--max-test-func-lines", type=int, default=DEFAULT_TEST_FUNC_MAX_LINES, help="Python test function size heuristic threshold.")
+    parser.add_argument("--mock-threshold", type=int, default=DEFAULT_MOCK_THRESHOLD, help="Mock/patch density heuristic threshold per test file.")
+    parser.add_argument("--sleep-threshold", type=float, default=DEFAULT_SLEEP_THRESHOLD_SECONDS, help="Real sleep heuristic threshold in seconds.")
     parser.add_argument("--format", choices=["text", "json"], default="text", dest="fmt")
     parser.add_argument("--update-baseline", type=Path, default=None, help="Write bidirectional ratchet baseline JSON.")
     parser.add_argument("--baseline", type=Path, default=None, help="Compare counts against baseline JSON.")
@@ -471,6 +469,13 @@ def main(argv: list[str] | None = None) -> int:
     root, targets = _resolve_root(list(args.paths))
     excludes = tuple(args.exclude)
     enabled = {r.strip() for r in str(args.rules).split(",") if r.strip()} or None
+    config = ScanConfig(
+        enabled_rules=enabled,
+        max_test_file_lines=int(args.max_test_file_lines),
+        max_test_func_lines=int(args.max_test_func_lines),
+        mock_threshold=int(args.mock_threshold),
+        sleep_threshold=float(args.sleep_threshold),
+    )
 
     if args.diff is not None:
         raw_files = _git_diff_files(root, str(args.diff))
@@ -478,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         files = _collect_files(targets, root, excludes)
 
-    findings = scan_files(files, root, enabled)
+    findings = scan_files(files, root, config)
     counts = aggregate_counts(findings)
 
     if args.update_baseline is not None:

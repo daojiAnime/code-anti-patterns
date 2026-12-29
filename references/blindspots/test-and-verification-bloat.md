@@ -1,4 +1,4 @@
-<!-- COMPILED-REFERENCE: id=blindspot-test-bloat | kind=authored | origin=authored://references/blindspots/test-and-verification-bloat.md | license=MIT | sha256=29192bae5f4779f0f8679f2230a7e1014a44da9db1e0e2c6b7cc31707205217d -->
+<!-- COMPILED-REFERENCE: id=blindspot-test-bloat | kind=authored | origin=authored://references/blindspots/test-and-verification-bloat.md | license=MIT | sha256=2d7185905f71daae98a8815b65cdd90789f096647d96864673491f8b3263fa79 -->
 
 # Test-Suite Bloat & Verification Theater
 
@@ -6,63 +6,62 @@
 
 1. [Mutual-Support Slop (Closed Justification Loops)](#1-mutual-support-slop-closed-justification-loops)
 2. [Verification Theater](#2-verification-theater)
-3. [Implementation-Locked Mock Chains](#3-implementation-locked-mock-chains)
-4. [Test Consolidation Gate](#4-test-consolidation-gate)
-5. [Hard Exemptions — Tests You Must Preserve](#5-hard-exemptions--tests-you-must-preserve)
+3. [Fragile Implementation-Coupled Mocks](#3-fragile-implementation-coupled-mocks)
+4. [Independent Failure-Domain Evaluation](#4-independent-failure-domain-evaluation)
+5. [Intentional Suites Where Repetition Earns Its Keep](#5-intentional-suites-where-repetition-earns-its-keep)
 
 ---
 
 ## 1. Mutual-Support Slop (Closed Justification Loops)
 
-Repeated AI implementation and bug-fix cycles frequently leave behind a speculative fallback branch in production code paired with unit tests written solely to exercise that branch. Coverage tools and linters report both as "active," yet neither serves any real caller or domain contract.
+Repeated AI implementation and fix cycles often leave behind a speculative fallback branch paired with unit tests written solely to exercise that branch. Coverage metrics report both as active even though neither protects a real caller or contract.
 
-- **Detection**: Trace from the test assertion → production branch → external caller, API contract, or persistence invariant. If the only caller of a compatibility shim or fallback path is its dedicated unit test, classify the entire pair (`production branch + dedicated test + single-use fixture`) as a closed justification loop.
-- **Root-Cause Fix**: Delete the speculative production branch and its dedicated test together after verifying git history and cross-stack callers.
+- **Diagnostic Lens**: Trace from the test assertion to the production branch and onward to a real caller, public API, or domain invariant. If a compatibility shim or fallback exists only to satisfy its dedicated test, the pair forms a closed justification loop.
+- **Judgment & Direction**: When git history and cross-module callers confirm the branch is unused, remove the speculative branch, its dedicated tests, and single-use fixtures together. When uncertainty remains about an external contract, preserve the test and surface the question rather than deleting silently.
 
 ## 2. Verification Theater
 
-Verification theater occurs when a check appears to validate correctness while sharing the exact same data source and failure domain as the code under test.
+Verification theater occurs when a check looks reassuring while sharing the exact same assumptions, helpers, or failure domain as the code under test.
 
-- **Tautological Assertions**: Mocking a repository or service method to return `X`, invoking a thin pass-through wrapper, and asserting the output equals `X` (or asserting `mock.assert_called_once()` without verifying observable state transitions).
-- **Self-Referential Receipts**: Computing a hash, summary, or envelope using the same in-memory helper in both producer and test oracle, proving only that `f(x) == f(x)`.
-- **Weak Existence Checks**: Asserting `result is not None`, `len(items) >= 0`, or `"error" not in str(resp)` instead of asserting the exact domain state, status code, or persisted record.
-- **Root-Cause Fix**: Replace mock-echo assertions with typed in-memory fakes or boundary contract assertions that fail deterministically when business logic breaks.
+- **Tautological Echoes**: Stubbing a dependency to return `X`, running a thin wrapper, and asserting `X` comes back — or asserting only that a mock was called without checking observable outcomes.
+- **Self-Referential Oracles**: Recomputing expected output, digests, or summaries with the same internal helper used by production code, proving only consistency with itself.
+- **Weak Existence Checks**: Checking only that a value is non-null, a collection is non-negative in length, or a serialized message omits a generic word, instead of checking the meaningful state transition or rejection reason.
+- **When It Is Legitimate**: Smoke tests and contract-wiring tests intentionally assert coarse reachability ("app boots", "route responds 200"). Keep them labeled as smoke checks rather than treating them as behavioral proof.
 
-## 3. Implementation-Locked Mock Chains
+## 3. Fragile Implementation-Coupled Mocks
 
-Deeply nested `MagicMock` / `AsyncMock` / `jest.mock` chains freeze private call sequences and block legitimate internal refactoring.
+Deeply chained mocks or patches targeting private methods freeze internal structure and break harmless refactors without catching real bugs.
 
 ```python
-# BAD — Coupled to internal private helper order and ORM chaining details
-mock_session.execute.return_value.scalars.return_value.first.return_value = fake_row
-with patch.object(service, "_normalize_payload", return_value={"ok": True}):
-    res = await service.run(ctx)
-    service._normalize_payload.assert_called_once()
+# Fragile — locks onto internal chaining and a private helper name
+mock_store.query.return_value.filter.return_value.first.return_value = row
+with patch.object(service, "_normalize", return_value=normalized):
+    result = await service.execute(request)
+    service._normalize.assert_called_once()
 
-# GOOD — Exercise real parsing and domain logic against a typed fake boundary
-repo = InMemoryAccountRepo(seed=[AccountRecord(id="acc-1", status=Status.ACTIVE)])
-res = await UserService(repo=repo).run(OperationInput(account_id="acc-1"))
-assert res == OperationResult(status=Status.COMPLETED, updated_count=1)
+# Stronger direction — exercise real logic against a boundary fake
+gateway = FakePaymentGateway(behavior=ChargeResult.APPROVED)
+result = await OrderService(gateway=gateway).place(order_request)
+assert result.status == OrderStatus.CONFIRMED
 ```
 
-- **Rule**: Mock or fake only true external I/O boundaries (network transports, third-party gateways, system clocks, databases). Never mock private methods of the unit under test.
-- **Shared Fakes Over Local Duplicates**: Reuse project-wide typed fakes (`_fakes.py`, test builders) instead of copy-pasting ad-hoc `_DummyCtx` or `_FakePool` classes across test files.
-- **Deterministic Time**: Eliminate real `sleep()` calls in unit tests; inject controllable clocks, fake timers, or event barriers.
+- **Judgment & Direction**: Prefer faking true external I/O boundaries (network transports, third-party services, clocks, persistence) and reusing existing project test helpers where convenient. Choose lightweight inline mocks when they are genuinely clearer for a narrow interaction; avoid building heavy mock frameworks for simple unit tests.
+- **Time Control**: Flag real wall-clock sleeps in unit tests only when they slow suites or introduce flakiness; prefer injectable clocks, fake timers, or synchronization primitives when practical.
 
-## 4. Test Consolidation Gate
+## 4. Independent Failure-Domain Evaluation
 
-Before merging or deleting seemingly redundant tests, apply the **Independent Failure Domain Test**:
+Before merging or pruning tests that look similar, evaluate whether they protect independent failure modes:
 
-1. Name the specific production bug each candidate test catches.
-2. Ask: *If I delete test B, does surviving test A still go red when that specific bug is introduced?*
-   - **Consolidate**: Test A asserts `names == ["alpha", "beta"]`; Test B asserts `len(names) == 2` and `bool(names) is True` on the same fixture. Test A strictly dominates Test B.
-   - **Preserve**: Endpoint `/bid` and Endpoint `/list` both reject negative prices via a shared validator. Because either route handler could independently omit the validator call, both entrypoints require a boundary test (while trimming duplicate invalid-price permutations inside each route).
+1. Name the concrete mistake each test would catch.
+2. Ask: *If test B is removed, does surviving test A still fail when that mistake happens through the same entrypoint?*
+   - **Consolidation candidate**: Test A asserts an exact ordered list `["alpha", "beta"]`, while test B asserts only length `2` or non-emptiness on the same fixture.
+   - **Keep separate**: Two independent API routes (for instance, creating an order and updating a price) both rely on the same shared validator. Either route can accidentally drop the validator call independently, so keeping a boundary test on each entrypoint is sound.
 
-## 5. Hard Exemptions — Tests You Must Preserve
+## 5. Intentional Suites Where Repetition Earns Its Keep
 
-Never apply generic test deduplication to the following high-value suites:
+Exercise strong restraint before deduplicating these suites — visually similar cases frequently guard distinct invariants:
 
-- **Protocol & Binary Golden Vectors**: Packet captures, byte-level serialization frames, bitflag edge cases (e.g., sequence wrap-around, ACK/NAK bitmasks, cipher test vectors), and parser corpus regressions. Ten visually similar byte-array tests often guard ten distinct wire flags.
-- **Idempotency & Unknown-Outcome Matrices**: Tests distinguishing single-dispatch external writes (`OUTCOME_UNKNOWN` on timeout, no blind retry) from retryable read probes.
-- **Lifecycle & Teardown Boundaries**: State-machine matrix tests verifying which intermediate yields keep sessions alive versus which terminal states trigger full teardown.
-- **Concurrency & Circuit-Breaker Stress Suites**: High-concurrency storm, backpressure, lock-contention, and ramp-up tests purposefully exercising race windows.
+- **Protocol & Binary Test Vectors**: Wire frames, serialization round-trips, bitflag combinations, encoding edge cases, and parser regression corpora where each seemingly repetitive vector pins a distinct edge condition.
+- **Idempotency & Ambiguous-Failure Matrices**: Tests distinguishing non-idempotent side-effect handling on ambiguous failures from retryable read operations.
+- **Lifecycle Transition Tables**: Matrices verifying which intermediate states preserve active resources versus which terminal transitions trigger teardown.
+- **Concurrency & Resilience Stress Suites**: Contention, backpressure, rate-limit, and race-window tests whose timing, scale, or repetition is the property under test.
