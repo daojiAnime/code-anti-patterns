@@ -1,0 +1,339 @@
+# Declarative multi-source community rule compiler manifest for code-anti-patterns.
+# Sources span compiler/linter introspection (Ruff JSON, Cargo Clippy), official engineering
+# HTML style guides (google.github.io, rust-lang.github.io), official LLM feeds
+# (microsoft.github.io, eslint-react.xyz), official MDX docs (react.dev, typescript-eslint),
+# and commit-pinned high-signal engineering repositories.
+#
+# Build / refresh all references: python3 scripts/build_references.py
+# Verify local SHA-256 integrity: python3 scripts/build_references.py --check
+
+# ==============================================================================
+# Common (Cross-Language AI Anti-Pattern Core)
+# ==============================================================================
+
+[[targets]]
+id = "anti-defensive"
+category = "common"
+target = "references/common/anti-defensive.md"
+kind = "markdown_slice"
+origin = "https://raw.githubusercontent.com/archibate/dotfiles-opencode/46b6b23087de595d20df792bb4cbd769d3dfe20f/skills/anti-defensive/SKILL.md"
+license = "MIT"
+title = "Anti-Defensive Programming & Fail-Fast Rules"
+sha256 = "97dd4347a63ba5d1d647d378a25d46b7623ae1e9927a476d6713e3eed2cce5f7"
+
+[[targets]]
+id = "karpathy-llm-pitfalls"
+category = "common"
+target = "references/common/karpathy-llm-pitfalls.md"
+kind = "markdown_slice"
+origin = "https://raw.githubusercontent.com/forrestchang/andrej-karpathy-skills/2c606141936f1eeef17fa3043a72095b4765b9c2/CLAUDE.md"
+license = "MIT"
+title = "Karpathy Guidelines on LLM Coding Pitfalls (243k+ Stars)"
+sha256 = "b1db29d96ecb4c613bba0730f06b1917738387302be5b6bef8aac06509e14bec"
+
+[[targets]]
+id = "addy-code-simplification"
+category = "common"
+target = "references/common/code-simplification.md"
+kind = "markdown_slice"
+origin = "https://raw.githubusercontent.com/addyosmani/agent-skills/702dac3bb2282d8c88c003acb15070e21331cd08/skills/code-simplification/SKILL.md"
+start_heading = "## Core Principles"
+license = "MIT"
+title = "Addy Osmani Code Simplification & Anti-Complexity Rules (127k+ Stars)"
+sha256 = "4f6e98bdea4ec07acfff0b78ee77c86555a3847a576c2c7b4e8d7db24382f581"
+
+# ==============================================================================
+# Python
+# ==============================================================================
+
+[[targets]]
+id = "ruff-community-anti-patterns"
+category = "python"
+target = "references/python/ruff-anti-patterns.md"
+kind = "ruff_json"
+origin = "ruff rule --all --output-format json (astral-sh/ruff, 52k+ Stars)"
+license = "MIT"
+title = "Ruff Aggregated Python Anti-Patterns (Bugbear, Tryceratops, Blind-Except, Async, Ruff)"
+items = [
+  "B006", "B008", "B009", "B010", "B012", "B023", "B904",
+  "BLE001", "S110", "S112",
+  "TRY002", "TRY004", "TRY201", "TRY300", "TRY301", "TRY401",
+  "ASYNC109", "ASYNC210", "ASYNC230", "ASYNC251",
+  "PERF203", "RUF006", "RUF012", "RUF013",
+]
+sha256 = "64c7f3381f2388d591a12773b14e2ed8c5e9cb93b3ea1742bec577c1a1ffdb64"
+
+[[targets]]
+id = "google-python-style"
+category = "python"
+target = "references/python/google-python-style.md"
+kind = "html_sections"
+origin = "https://google.github.io/styleguide/pyguide.html"
+license = "CC-BY-3.0"
+title = "Google Python Style Guide — Exceptions, Defaults, Properties, Power Features & Typing"
+code_lang = "python"
+items = [
+  "2.4 Exceptions",
+  "2.12 Default Argument Values",
+  "2.13 Properties",
+  "2.19 Power Features",
+  "2.21 Type Annotated Code",
+]
+sha256 = "13e3ebfdcc06cf81deabf065d3b85100456a152de48908c89c19274d55e3ffdf"
+
+[[targets]]
+id = "dignified-python"
+category = "python"
+target = "references/python/dignified-python.md"
+kind = "markdown_concat"
+origin = "dagster-io/skills@856ae091c8f5e7b022ba9e754dedc1672d13f613"
+license = "Apache-2.0"
+title = "Dagster Labs Dignified Python — LBYL, Exception Boundaries & ABC vs Protocol"
+urls = [
+  "https://raw.githubusercontent.com/dagster-io/skills/856ae091c8f5e7b022ba9e754dedc1672d13f613/plugins/dignified-python/skills/dignified-python/dignified-python-core.md",
+  "https://raw.githubusercontent.com/dagster-io/skills/856ae091c8f5e7b022ba9e754dedc1672d13f613/plugins/dignified-python/skills/dignified-python/references/exception-handling.md",
+  "https://raw.githubusercontent.com/dagster-io/skills/856ae091c8f5e7b022ba9e754dedc1672d13f613/plugins/dignified-python/skills/dignified-python/references/interfaces.md",
+]
+sha256 = "6200a7a09392a9cc8a4a723755442e8221bb50ca0a041ea30f6da0c88a4bd6d7"
+
+[[targets]]
+id = "python-architecture-and-dataclasses"
+category = "python"
+target = "references/python/architecture-and-dataclasses.md"
+kind = "markdown_concat"
+origin = "PostHog/posthog@91bf421c (42k+ Stars) + wshobson/agents@6bd88275 (44k+ Stars)"
+license = "MIT"
+title = "Typed Dataclasses Over Dicts/Tuples & Python Architecture Anti-Patterns"
+urls = [
+  "https://raw.githubusercontent.com/PostHog/posthog/91bf421c3992a75773e7b2a5194978f76b57fa22/.agents/skills/writing-dataclasses/SKILL.md",
+  "https://raw.githubusercontent.com/wshobson/agents/6bd882757248cbe78282d8625b61fec169bf3045/plugins/python-development/skills/python-anti-patterns/SKILL.md",
+]
+sha256 = "db30a1e5f9f2ca510c7c77edf63b3d79c81295524edb74c72c5575b2d0835e6b"
+
+# ==============================================================================
+# Rust
+# ==============================================================================
+
+[[targets]]
+id = "clippy-anti-patterns"
+category = "rust"
+target = "references/rust/clippy-anti-patterns.md"
+kind = "clippy_explain"
+origin = "cargo clippy --explain (Rust Official Clippy Lint Catalog)"
+license = "MIT OR Apache-2.0"
+title = "Rust Clippy Production Anti-Pattern Lints (Error Handling, Async Locks, Ownership, Safety)"
+items = [
+  "unwrap_used", "expect_used", "panic", "let_underscore_must_use", "let_underscore_lock",
+  "await_holding_lock", "await_holding_refcell_ref", "redundant_clone", "clone_on_ref_ptr",
+  "needless_pass_by_value", "ptr_arg", "large_enum_variant", "wildcard_enum_match_arm",
+  "fallible_impl_from", "rc_buffer", "undocumented_unsafe_blocks", "mem_forget",
+  "indexing_slicing", "manual_let_else", "iter_over_hash_type",
+]
+sha256 = "4c90fb6741897019e180019e14b1c8ff320db7a4bac93da789a83492e97e2716"
+
+[[targets]]
+id = "microsoft-pragmatic-rust"
+category = "rust"
+target = "references/rust/microsoft-pragmatic-rust.md"
+kind = "ms_rust_txt"
+origin = "https://microsoft.github.io/rust-guidelines/agents/all.txt"
+license = "MIT"
+title = "Microsoft Pragmatic Rust Guidelines — AI, Error Structs, Strong Types, Panics & Safety"
+items = [
+  "M-DESIGN-FOR-AI", "M-TAUTOLOGICAL-TESTS", "M-LINT-OVERRIDE-EXPECT", "M-WEASEL-WORDS",
+  "M-SIMPLE-ABSTRACTIONS", "M-AVOID-WRAPPERS", "M-DI-HIERARCHY", "M-ERRORS-CANONICAL-STRUCTS",
+  "M-FROM-ERROR", "M-STRONG-TYPES", "M-STRONG-TYPES-GUARD", "M-AVOID-STATICS",
+  "M-PANIC-IS-STOP", "M-PANIC-ON-BUG", "M-UNSAFE", "M-UNSOUND",
+]
+sha256 = "9a8afd10fb9e6095453179cc91f04a398a50dc91118da7eb5b6765ba071b46c7"
+
+[[targets]]
+id = "rust-design-anti-patterns"
+category = "rust"
+target = "references/rust/rust-design-anti-patterns.md"
+kind = "markdown_concat"
+origin = "rust-unofficial/patterns@36fdd17c (9k+ Stars) + actionbook/rust-skills@5c40d3ad"
+license = "MPL-2.0 / MIT"
+title = "Rust Official Anti-Patterns Book (Borrow-Clone, Deref, Deny-Warnings) & Ownership Matrix"
+urls = [
+  "https://raw.githubusercontent.com/rust-unofficial/patterns/36fdd17cdebfffd7af94479a4caa9375e40bde80/src/anti_patterns/borrow_clone.md",
+  "https://raw.githubusercontent.com/rust-unofficial/patterns/36fdd17cdebfffd7af94479a4caa9375e40bde80/src/anti_patterns/deref.md",
+  "https://raw.githubusercontent.com/rust-unofficial/patterns/36fdd17cdebfffd7af94479a4caa9375e40bde80/src/anti_patterns/deny-warnings.md",
+  "https://raw.githubusercontent.com/actionbook/rust-skills/5c40d3ad785193231b7d0dbfb8e1eb447e5edd94/skills/m15-anti-pattern/SKILL.md",
+]
+sha256 = "f5f8e84982e203e0250de0ba5936bcd7a3947d0fac2ed93435f656ce85c627c8"
+
+# ==============================================================================
+# TypeScript
+# ==============================================================================
+
+[[targets]]
+id = "typescript-eslint-strict"
+category = "typescript"
+target = "references/typescript/typescript-eslint-strict.md"
+kind = "ts_eslint_mdx"
+origin = "https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/e41153d5493f0cbf41aa25c981f38d307ce933ca/packages/eslint-plugin/docs/rules"
+license = "MIT"
+title = "typescript-eslint Strict Type-Checked Anti-Patterns (Assertions, Promises, Exhaustiveness)"
+items = [
+  "no-explicit-any", "no-unsafe-type-assertion", "consistent-type-assertions",
+  "no-non-null-assertion", "no-floating-promises", "no-misused-promises",
+  "return-await", "switch-exhaustiveness-check", "no-unnecessary-condition",
+  "prefer-nullish-coalescing", "only-throw-error", "use-unknown-in-catch-callback-variable",
+]
+sha256 = "e3c60344b1a95cf0a8552b17c52d026c52139a8dc5c113b88b6f44ec714b3a5a"
+
+[[targets]]
+id = "google-ts-style"
+category = "typescript"
+target = "references/typescript/google-ts-style.md"
+kind = "html_sections"
+origin = "https://google.github.io/styleguide/tsguide.html"
+license = "CC-BY-3.0"
+title = "Google TypeScript Style Guide — Type System, Assertions, Exceptions & Disallowed Features"
+code_lang = "ts"
+items = [
+  "Type coercion",
+  "Exception handling",
+  "Type and non-nullability assertions",
+  "Disallowed features",
+  "Undefined and null",
+  "any Type",
+  "{} Type",
+  "Wrapper types",
+  "@ts-ignore",
+]
+sha256 = "9d7a4aa8e25851fc4e0c20ef8fa577c9d5ac1d6bbb2bf4f66e305ba1835636ba"
+
+[[targets]]
+id = "ts-anti-slop-rules"
+category = "typescript"
+target = "references/typescript/ts-anti-slop-rules.md"
+kind = "anti_slop_clean"
+origin = "https://raw.githubusercontent.com/dmmulroy/anti-slop/63dbb09f73438e550a6991dc6d778f979ffbf183/README.md"
+license = "MIT"
+title = "TypeScript Low-Evidence Anti-Slop Rules (Stripped of CLI & Effect-TS Boilerplate)"
+sha256 = "d2c447699faefb23eff0818d69cbaf888b2df0dbcc663d10bc662a2ab02cfa18"
+
+# ==============================================================================
+# React
+# ==============================================================================
+
+[[targets]]
+id = "react-official-no-effect"
+category = "react"
+target = "references/react/react-no-unnecessary-effects.md"
+kind = "react_mdx"
+origin = "reactjs/react.dev@3d9862bce9612a3aefb110d6e1f623e907e8bce2 (Official React Docs)"
+license = "CC-BY-4.0"
+title = "React Official Guide — You Might Not Need an Effect"
+urls = [
+  "https://raw.githubusercontent.com/reactjs/react.dev/3d9862bce9612a3aefb110d6e1f623e907e8bce2/src/content/learn/you-might-not-need-an-effect.md",
+]
+sha256 = "d2c6af3ab2c88d138d359a42b045e2de617c8ca7fa280254e46228d649ef46e9"
+
+[[targets]]
+id = "react-official-purity"
+category = "react"
+target = "references/react/react-purity-rules.md"
+kind = "react_mdx"
+origin = "reactjs/react.dev@3d9862bce9612a3aefb110d6e1f623e907e8bce2 (Official React Docs)"
+license = "CC-BY-4.0"
+title = "React Official Rules — Components and Hooks Must Be Pure"
+urls = [
+  "https://raw.githubusercontent.com/reactjs/react.dev/3d9862bce9612a3aefb110d6e1f623e907e8bce2/src/content/reference/rules/components-and-hooks-must-be-pure.md",
+  "https://raw.githubusercontent.com/reactjs/react.dev/3d9862bce9612a3aefb110d6e1f623e907e8bce2/src/content/reference/rules/react-calls-components-and-hooks.md",
+]
+sha256 = "591ffb9caba3eb8562f988898ea3620e0e6798604d32aa835a85156e06ed4ed5"
+
+[[targets]]
+id = "eslint-react-rules"
+category = "react"
+target = "references/react/eslint-react-rules.md"
+kind = "llms_txt_rules"
+origin = "https://eslint-react.xyz/llms-full.txt"
+license = "MIT"
+title = "@eslint-react Modern TypeScript/React 19 Anti-Pattern Rules"
+items = [
+  "no-nested-component-definitions",
+  "no-nested-lazy-component-declarations",
+  "no-leaked-conditional-rendering",
+  "no-array-index-key",
+  "no-unstable-default-props",
+  "no-unstable-context-value",
+  "immutability",
+  "globals",
+  "error-boundaries",
+  "exhaustive-deps",
+  "no-unnecessary-use-prefix",
+  "prefer-read-only-props",
+]
+sha256 = "5423aee1e2cc691a45417a4aebfce9c702140bb1aeb00a3cad2a5465def40ce4"
+
+[[targets]]
+id = "posthog-and-vercel-react"
+category = "react"
+target = "references/react/posthog-and-vercel-react.md"
+kind = "markdown_concat"
+origin = "PostHog/posthog@91bf421c (42k+ Stars) + vercel-labs/agent-skills@18e8440f (36k+ Stars)"
+license = "MIT"
+title = "PostHog Production UI Anti-Patterns & Vercel 70-Rule Performance Index"
+urls = [
+  "https://raw.githubusercontent.com/PostHog/posthog/91bf421c3992a75773e7b2a5194978f76b57fa22/.agents/skills/writing-ui-components/references/anti-patterns.md",
+  "https://raw.githubusercontent.com/vercel-labs/agent-skills/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices/SKILL.md",
+]
+sha256 = "b7d7b1117fcfe5425ccd9106dcae78cbecc579b6568c2aa7ff44e1830d14690c"
+
+# ==============================================================================
+# Blindspots (Authored Progressive Deep-Audit Packs)
+# ==============================================================================
+
+[[targets]]
+id = "blindspot-test-bloat"
+category = "blindspots"
+target = "references/blindspots/test-and-verification-bloat.md"
+kind = "authored"
+origin = "authored://references/blindspots/test-and-verification-bloat.md"
+license = "MIT"
+title = "Test-Suite Bloat & Verification Theater"
+sha256 = "29192bae5f4779f0f8679f2230a7e1014a44da9db1e0e2c6b7cc31707205217d"
+
+[[targets]]
+id = "blindspot-deletion-dead-weight"
+category = "blindspots"
+target = "references/blindspots/deletion-and-dead-weight.md"
+kind = "authored"
+origin = "authored://references/blindspots/deletion-and-dead-weight.md"
+license = "MIT"
+title = "Deletion-First Cleanup & Dead-Weight Removal"
+sha256 = "271512185ae767369495d55ab4b4247b41e192006f271eedc0d187d9ea0762a7"
+
+[[targets]]
+id = "blindspot-evidence-trace-gate"
+category = "blindspots"
+target = "references/blindspots/evidence-trace-gate.md"
+kind = "authored"
+origin = "authored://references/blindspots/evidence-trace-gate.md"
+license = "MIT"
+title = "Evidence-Backed Input-Trace Gate"
+sha256 = "479ace9d2535778c17914d997e500f1220cd345624c1449ae025cfa985725b3b"
+
+[[targets]]
+id = "blindspot-context-aware-security"
+category = "blindspots"
+target = "references/blindspots/context-aware-security.md"
+kind = "authored"
+origin = "authored://references/blindspots/context-aware-security.md"
+license = "MIT"
+title = "Context-Aware Security Anti-Patterns"
+sha256 = "a0822ac4ae0206dfc7dc14fcf14c8fe8f8595dd4967d9b12edc04584ee2602fc"
+
+[[targets]]
+id = "blindspot-mechanical-ratchets"
+category = "blindspots"
+target = "references/blindspots/mechanical-ratchets.md"
+kind = "authored"
+origin = "authored://references/blindspots/mechanical-ratchets.md"
+license = "MIT"
+title = "Mechanical Scans & Bidirectional Ratchets"
+sha256 = "199ed2ba30a3a5ff4bda3c234af287f95254dbb73d2663cc3f2b657f3dd74933"

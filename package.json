@@ -1,0 +1,38 @@
+{
+  "name": "code-anti-patterns",
+  "version": "2.0.0",
+  "description": "Progressive L1/L2/L3 Agent Skill for auditing AI coding slop, Vibe Coding failure modes, language anti-patterns, test bloat, dead weight, security blindspots, and mechanical ratchets.",
+  "license": "MIT",
+  "author": "daojiAnime",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daojiAnime/code-anti-patterns.git"
+  },
+  "homepage": "https://github.com/daojiAnime/code-anti-patterns#readme",
+  "bugs": {
+    "url": "https://github.com/daojiAnime/code-anti-patterns/issues"
+  },
+  "files": [
+    "SKILL.md",
+    "SOURCES.toml",
+    "references",
+    "scripts/build_references.py",
+    "scripts/scan_blindspots.py",
+    "agents",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "antigravity",
+    "anti-patterns",
+    "ai-slop",
+    "vibe-coding",
+    "code-review"
+  ]
+}

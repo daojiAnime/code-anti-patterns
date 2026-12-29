@@ -1,0 +1,5 @@
+interface:
+  display_name: "Code Anti-Patterns"
+  short_description: "Progressive L1/L2/L3 audit for AI slop, code anti-patterns, test bloat, and ratchets"
+policy:
+  allow_implicit_invocation: true

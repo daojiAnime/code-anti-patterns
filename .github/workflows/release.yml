@@ -1,0 +1,114 @@
+name: Validate & Release
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Lint with ruff
+        run: uvx ruff check scripts/ tests/
+
+      - name: Type-check with mypy
+        run: uvx mypy --strict scripts/ tests/
+
+      - name: Verify reference SHA-256 digests
+        run: python3 scripts/build_references.py --check
+
+      - name: Run integrity and scanner tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Smoke-test npx skills discovery and install
+        env:
+          DISABLE_TELEMETRY: "1"
+        run: |
+          npx --yes skills@latest add . --list
+          SMOKE_DIR="$RUNNER_TEMP/skills-smoke"
+          mkdir -p "$SMOKE_DIR"
+          cd "$SMOKE_DIR"
+          npx --yes skills@latest add "$GITHUB_WORKSPACE" \
+            --skill code-anti-patterns \
+            -a claude-code \
+            -a codex \
+            -y \
+            --copy
+          test -f "$SMOKE_DIR/.claude/skills/code-anti-patterns/SKILL.md"
+          test -f "$SMOKE_DIR/.claude/skills/code-anti-patterns/references/blindspots/test-and-verification-bloat.md"
+          test -f "$SMOKE_DIR/.claude/skills/code-anti-patterns/scripts/scan_blindspots.py"
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: validate
+    concurrency:
+      group: code-anti-patterns-release
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Build release artifacts and publish GitHub Release
+        run: |
+          VERSION="$(python3 scripts/package_release.py --print-version)"
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; skipping release creation."
+          else
+            python3 scripts/package_release.py \
+              --out-dir dist \
+              --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+            gh release create "$TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "code-anti-patterns ${TAG}" \
+              --generate-notes \
+              --latest
+          fi
+
+      - name: Publish to npm when NPM_TOKEN is configured
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "NPM_TOKEN secret is not configured; skipping npm publish."
+            exit 0
+          fi
+          VERSION="$(python3 scripts/package_release.py --print-version)"
+          if npm view "code-anti-patterns@${VERSION}" version >/dev/null 2>&1; then
+            echo "npm package code-anti-patterns@${VERSION} already published; skipping."
+            exit 0
+          fi
+          npm publish --access public
