@@ -6,9 +6,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**A progressive Agent Skill providing framework, diagnostic lenses, and heuristic tooling for auditing AI-generated slop, Vibe Coding failure modes, and language-specific anti-patterns** across Python, Rust, TypeScript, and React.
+An Agent Skill for auditing AI-generated slop, Vibe Coding failure modes, and language-specific anti-patterns across Python, Rust, TypeScript, and React, organized into three progressive tiers (L1 / L2 / L3).
 
-Designed around **Framework + Guidance + Tooling (Model-Driven Judgment)**: rules and scanner hits act as calibrated hypotheses to verify in context, leaving concrete implementation choices and trade-offs to the model and repository conventions. Backed by **22 SHA-256-verified reference packs** (17 compiled from upstream standards + 5 authored blindspot packs) and a **zero-dependency AST scanner with configurable bidirectional ratchets**.
+The skill provides a framework, diagnostic lenses, and heuristic tooling while leaving concrete implementation choices to the model and repository conventions: rules and scanner hits are hypotheses to verify in context, not rigid mandates. Includes 22 SHA-256-verified reference packs (17 compiled from upstream standards and 5 authored blindspot packs) plus a zero-dependency AST scanner with configurable bidirectional ratchets.
 
 ---
 

@@ -6,9 +6,9 @@
 
 [English](README.md) | 简体中文
 
-**单一入口、渐进式披露（L1 / L2 / L3）的代码与 Vibe Coding 反模式审计 Skill**，覆盖 Python、Rust、TypeScript、React 以及测试膨胀、死代码收敛、证据门禁、上下文感知安全与可配置机械棘轮。
+用于审查代码与 Vibe Coding 反模式的 Agent Skill，按 L1 / L2 / L3 三层渐进加载，覆盖 Python、Rust、TypeScript、React，以及测试膨胀、冗余代码清理、证据门禁、安全边界与双向棘轮。
 
-整体遵循 **「框架 + 诊断指导 + 启发式工具（具体实现交由模型判断）」** 的克制设计：规则包与扫描命中仅作为待核验的假设与视角，结合目标仓库真实语境做取舍，不强加一刀切写法。内置 **22 个 SHA-256 校验规则包**（17 个上游规范编译 + 5 个自撰补盲视角包）与 **零依赖 AST 扫描脚本**。
+这套 Skill 只提供框架、判断视角和辅助脚本，具体怎么改交由模型结合代码库自行决定：规则包与扫描命中只是待核实的线索，需对照目标仓库的真实上下文取舍，不强加一刀切写法。内置 22 个带 SHA-256 校验的规则包（17 个编译自上游规范，5 个针对常见盲区编写）和一个零依赖的 AST 扫描脚本。
 
 ---
 
@@ -68,10 +68,10 @@ npx skills sync -y
 
 ### 核心原则与克制
 
-1. **仓库语境优先**：目标仓库的 `AGENTS.md`、`CODING_STANDARDS.md`、既有架构与 linter 配置高于通用社区规则。
-2. **视角而非教条**：将规则包与扫描命中视作待上下文核验的信号；对于合理、克制或有意为之的实现，保持原样避免无谓重构。
-3. **尊重有意留存的资产**：删除前核验设计档案、已应用迁移、生成契约、参考语料以及框架/RPC/插件/FFI/CLI 等隐式入口。
-4. **提供框架而非微操**：高优先级问题需附带具体输入/故障传播链，并给出与仓库体量相匹配的修复方向，把具体实现细节交由模型自行权衡。
+1. **仓库约定优先**：目标仓库的 `AGENTS.md`、`CODING_STANDARDS.md`、既有架构与 linter 配置优先于通用社区规则。
+2. **当成线索，不当教条**：规则包和扫描命中都需要放回上下文核实；原本合理、克制或有意为之的写法保持原样，避免无谓改动。
+3. **删前先查留存资料与隐式入口**：提议删除前，先核对设计档案、已执行的迁移、生成契约、参考语料，以及框架、RPC、插件、FFI、CLI 等隐式入口。
+4. **给方向，不替模型微操**：高严重度问题需给出具体的触发输入和故障传播路径，建议与仓库规模相匹配的改法，具体实现细节留给模型权衡。
 
 ---
 
@@ -82,7 +82,7 @@ npx skills sync -y
 - **Rust（3，编译）**：`clippy-anti-patterns.md`、`microsoft-pragmatic-rust.md`、`rust-design-anti-patterns.md`
 - **TypeScript（3，编译）**：`typescript-eslint-strict.md`、`google-ts-style.md`、`ts-anti-slop-rules.md`
 - **React（4，编译）**：`react-no-unnecessary-effects.md`、`react-purity-rules.md`、`eslint-react-rules.md`、`posthog-and-vercel-react.md`
-- **补盲视角包（5，自撰）**：
+- **深度盲区（5，编写）**：
   - `references/blindspots/test-and-verification-bloat.md`
   - `references/blindspots/deletion-and-dead-weight.md`
   - `references/blindspots/evidence-trace-gate.md`
@@ -118,13 +118,14 @@ python3 scripts/scan_blindspots.py . --baseline .anti-patterns-baseline.json --s
 
 ## 校验与 GitHub Actions 自动发布
 
-仓库仅维护 `master` 单一分支。每次向 `master` 提交或发起 PR 时，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会自动执行：
+仓库只维护 `master` 单一分支。向 `master` 推送代码或发起 PR 时，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会运行以下检查：
 
 1. `uvx ruff check scripts/ tests/` 与 `uvx mypy --strict scripts/ tests/`
-2. `python3 scripts/build_references.py --check`（校验全部 22 个规则包的 SHA-256 摘要）
+2. `python3 scripts/build_references.py --check`（核对全部 22 个规则包的 SHA-256 摘要）
 3. `python3 -m unittest discover -s tests -v`
 4. `npx skills` 发现与复制安装冒烟测试
-5. 推送至 `master` 且版本号未打标签时，自动构建可重现的 Agent Skills Discovery `0.2.0` 发布产物（`code-anti-patterns.tar.gz`、`code-anti-patterns.zip`、`index.json`、`SHA256SUMS.txt`）并创建 GitHub Release；若配置了 `NPM_TOKEN` Secret，同时自动发布到 npm。
+
+推送至 `master` 且版本号尚未打标签时，工作流会构建可复现的 Agent Skills Discovery `0.2.0` 发布产物（`code-anti-patterns.tar.gz`、`code-anti-patterns.zip`、`index.json`、`SHA256SUMS.txt`）并创建 GitHub Release；若配置了 `NPM_TOKEN` Secret，也会同步发布到 npm。
 
 ## 开源协议
 
